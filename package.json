@@ -1,0 +1,16 @@
+{
+  "name": "asciify-wallpaper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "./Scripts/build.sh",
+    "test": "node --test Tests/Web/*.test.js && swift test"
+  },
+  "dependencies": {
+    "asciify-engine": "5.1.36"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

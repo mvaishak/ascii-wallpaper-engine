@@ -1,0 +1,14 @@
+.DS_Store
+.serena/
+build/
+node_modules/
+
+.build/
+
+# Local configuration and distribution products
+.env
+.env.*
+!.env.example
+*.app
+*.dmg
+*.zip
