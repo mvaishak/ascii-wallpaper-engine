@@ -9,3 +9,7 @@ The pinned npm package is MIT licensed, copyright © 2026 ayangabryl. The build 
 ## Build tooling
 
 esbuild 0.28.2, copyright © 2020 Evan Wallace, is used to build the JavaScript bundle. The app does not ship the esbuild tool. [esbuild license](https://github.com/evanw/esbuild/blob/v0.28.2/LICENSE.md)
+
+## Experimental Lock Screen extension
+
+The experimental macOS build adapts the MIT-licensed Phosphene wallpaper extension from commit `1816e6e1a338d884db10eb0937ca6f9677576571`, copyright © 2026 kageroumado. The build preserves its license in the extension bundle and uses a separate provider identity for ASCII Wallpaper Engine. [Phosphene source and license](https://github.com/muqiralabs/phosphene-livewallpaper/blob/1816e6e1a338d884db10eb0937ca6f9677576571/LICENSE)

@@ -22,6 +22,7 @@ struct WallpaperSettings: Codable, Equatable {
     var enabled = true
     var customJSON: String?
     var reducedMotion = false
+    var animateLockScreen: Bool?
 
     var targetResolution: RenderResolution {
         renderResolution ?? (retina == true ? .retina : .efficient)

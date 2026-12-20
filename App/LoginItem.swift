@@ -6,7 +6,6 @@ import ServiceManagement
 final class LoginItem {
     private(set) var status = SMAppService.mainApp.status
     private(set) var errorMessage: String?
-    @ObservationIgnored var onChange: (() -> Void)?
 
     var isRequested: Bool {
         status == .enabled || status == .requiresApproval
@@ -31,7 +30,6 @@ final class LoginItem {
         let next = SMAppService.mainApp.status
         guard next != status else { return }
         status = next
-        onChange?()
     }
 
     func openSystemSettings() {

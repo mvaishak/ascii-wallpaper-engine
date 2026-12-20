@@ -2,6 +2,8 @@ import SwiftUI
 
 struct PlaybackSettings: View {
     @Bindable var controller: WallpaperController
+    @State private var settingLockScreen = false
+    @State private var lockScreenError: String?
 
     var body: some View {
         Form {
@@ -12,6 +14,37 @@ struct PlaybackSettings: View {
                     .disabled(!controller.settings.enabled)
                 Toggle("Respond to pointer", isOn: $controller.settings.pointerResponse)
                     .help("Move the pointer over the desktop to interact with the current preset.")
+                Button("Send a Pulse", action: controller.pulse)
+                    .disabled(!controller.settings.enabled || controller.settings.paused)
+            }
+            Section("Lock Screen") {
+                if AnimatedLockScreen.isAvailable {
+                    Toggle("Follow preset with animation", isOn: Binding(
+                        get: { controller.settings.animateLockScreen == true },
+                        set: { controller.settings.animateLockScreen = $0 }
+                    ))
+                    if controller.settings.animateLockScreen == true {
+                        if let status = controller.animatedLockScreen.status {
+                            Text(status)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        if controller.animatedLockScreen.hasVideo {
+                            Button("Open macOS Wallpaper Settings", action: controller.animatedLockScreen.openSystemSettings)
+                            Text("Choose “Follow ASCII Wallpaper Engine” and turn on “Show on all Spaces” once. The animation follows your preset without pointer effects.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Button("Set Still Wallpaper", action: setLockScreenWallpaper)
+                    .disabled(!controller.settings.enabled || settingLockScreen)
+                    .help("Use a still frame as the macOS wallpaper on all connected displays.")
+                if let lockScreenError {
+                    Text(lockScreenError)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
             Section("Displays") {
                 DisplaySettings(controller: controller)
@@ -38,5 +71,18 @@ struct PlaybackSettings: View {
                 .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
+    }
+
+    private func setLockScreenWallpaper() {
+        settingLockScreen = true
+        lockScreenError = nil
+        Task {
+            defer { settingLockScreen = false }
+            do {
+                try await controller.setLockScreenWallpaper()
+            } catch {
+                lockScreenError = error.localizedDescription
+            }
+        }
     }
 }

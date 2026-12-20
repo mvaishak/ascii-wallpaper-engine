@@ -68,7 +68,7 @@ async function apply(state, backingScale = initialPixelRatio) {
   const key = JSON.stringify([options, still, nextResolution, backingScale, state.cpuFallback, nextInteractive]);
   if (key === currentKey && host.querySelector('canvas')) {
     setActive(active);
-    return { rendered: true, issues };
+    return { rendered: true, motionless: still, issues };
   }
 
   handle?.destroy();
@@ -90,7 +90,7 @@ async function apply(state, backingScale = initialPixelRatio) {
   });
   setActive(active);
   currentKey = key;
-  return { rendered: Boolean(host.querySelector('canvas')), issues };
+  return { rendered: Boolean(host.querySelector('canvas')), motionless: still, issues };
 }
 
 function move(x, y) {

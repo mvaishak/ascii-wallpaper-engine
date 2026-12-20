@@ -11,7 +11,10 @@ struct AppearanceSettings: View {
     var body: some View {
         Form {
             Section("Background") {
-                Picker("Preset", selection: $controller.settings.preset) {
+                Picker("Preset", selection: Binding(
+                    get: { controller.settings.menuPreset ?? controller.settings.preset },
+                    set: controller.usePreset
+                )) {
                     ForEach(groups, id: \.0) { id, name in
                         Section(name) {
                             ForEach(controller.catalog.presets.filter { $0.group == id }) { preset in

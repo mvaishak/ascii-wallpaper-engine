@@ -6,21 +6,16 @@ import Observation
 final class WallpaperController {
     let catalog: Catalog
     let loginItem = LoginItem()
-    @ObservationIgnored var menuIsTracking = false
+    let animatedLockScreen: AnimatedLockScreen
     var settings = WallpaperSettings.load() {
         didSet {
             guard settings != oldValue else { return }
             settings.save()
-            if settings.enabled != oldValue.enabled || settings.paused != oldValue.paused ||
-                settings.menuPreset != oldValue.menuPreset {
-                onChange?()
-            }
             scheduleReconcile()
         }
     }
     private(set) var notice: String?
     private(set) var displays: [WallpaperDisplay] = []
-    @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored private var surfaces: [CGDirectDisplayID: WallpaperSurface] = [:]
     @ObservationIgnored private var displayNotices: [CGDirectDisplayID: String] = [:]
     @ObservationIgnored private var reconcileTask: Task<Void, Never>?
@@ -42,6 +37,7 @@ final class WallpaperController {
             throw CocoaError(.fileNoSuchFile)
         }
         self.page = page
+        animatedLockScreen = AnimatedLockScreen(page: page)
         watchSystemEvents()
     }
 
@@ -89,6 +85,7 @@ final class WallpaperController {
         if ProcessInfo.processInfo.isLowPowerModeEnabled {
             effective.renderResolution = .economy
         }
+        if !suspended { animatedLockScreen.follow(effective) }
 
         // NSScreen.main follows the key window, which can move across displays.
         // The first screen is the system's primary display.
@@ -145,6 +142,21 @@ final class WallpaperController {
         for surface in surfaces.values { surface.pulse() }
     }
 
+    func setLockScreenWallpaper() async throws {
+        reconcile()
+        guard settings.enabled,
+              let sourceID = NSScreen.screens.compactMap(displayID).first(where: { surfaces[$0] != nil }),
+              let surface = surfaces[sourceID] else {
+            throw WallpaperSurface.CaptureError.frameUnavailable
+        }
+        let image = try await surface.captureFrame()
+        let screens = NSScreen.screens
+        guard settings.enabled, surfaces[sourceID] === surface, !screens.isEmpty else {
+            throw WallpaperSurface.CaptureError.frameUnavailable
+        }
+        try LockScreenWallpaper.apply(image, to: screens)
+    }
+
     private func configurePointerMonitoring(enabled: Bool, fps: Int) {
         pointerFPS = min(fps, 30)
         if enabled {
@@ -170,7 +182,6 @@ final class WallpaperController {
     }
 
     private func forwardPointer() {
-        guard !menuIsTracking else { return }
         let now = ProcessInfo.processInfo.systemUptime
         guard now - lastPointerTime >= 1 / Double(pointerFPS) else { return }
         lastPointerTime = now

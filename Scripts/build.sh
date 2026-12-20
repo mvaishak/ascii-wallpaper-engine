@@ -51,12 +51,16 @@ else
     compile "$(uname -m)" "$executable"
 fi
 
+if [[ "${ASCIIFY_EXPERIMENTAL_LOCK_SCREEN:-0}" == 1 ]]; then
+    /bin/bash Scripts/build-lock-screen-extension.sh "$app" "$stage"
+fi
+
 if [[ -n "${ASCIIFY_SIGN_IDENTITY:-}" ]]; then
     /usr/bin/codesign --force --options runtime --timestamp --sign "$ASCIIFY_SIGN_IDENTITY" "$app"
 else
     /usr/bin/codesign --force --sign - "$app"
 fi
-/usr/bin/codesign --verify --strict "$app"
+/usr/bin/codesign --verify --deep --strict "$app"
 if [[ -e "$output/$name" ]]; then
     mv "$output/$name" "$stage/previous.app"
 fi

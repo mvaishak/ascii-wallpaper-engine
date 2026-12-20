@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct SettingsView: View {
@@ -20,6 +21,12 @@ struct SettingsView: View {
                     .padding(10)
                     .background(.quaternary.opacity(0.3))
             }
+            HStack {
+                Spacer()
+                Button("Quit", action: { NSApp.terminate(nil) })
+                    .keyboardShortcut("q")
+            }
+            .padding(10)
         }
         .frame(minWidth: 470, minHeight: 490)
     }

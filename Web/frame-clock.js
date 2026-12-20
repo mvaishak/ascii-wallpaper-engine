@@ -2,6 +2,7 @@
 // a one-shot timer avoids waking JavaScript on every display refresh.
 const requestFrame = window.requestAnimationFrame.bind(window);
 const cancelFrame = window.cancelAnimationFrame.bind(window);
+const recordingClock = window.wallpaperRecordingClock;
 let limit = 12;
 let lastFrame = -Infinity;
 let deadline = -Infinity;
@@ -18,7 +19,7 @@ function cancelScheduledFrame() {
 
 function schedule() {
   if (!callbacks.size || timer !== undefined || displayFrame !== undefined) return;
-  const delay = limit === 60 ? 0 : deadline - performance.now() - 2;
+  const delay = recordingClock || limit === 60 ? 0 : deadline - performance.now() - 2;
   if (delay > 0) {
     timer = setTimeout(() => {
       timer = undefined;
@@ -34,7 +35,7 @@ function deliver(timestamp) {
   const interval = 1000 / limit;
   // Align to the target cadence instead of rounding every interval up to a
   // refresh. Rebase after long gaps without trying to render missed frames.
-  if (timestamp + 8 < deadline) {
+  if (!recordingClock && timestamp + 8 < deadline) {
     schedule();
     return;
   }

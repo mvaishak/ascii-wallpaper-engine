@@ -86,6 +86,36 @@ final class WallpaperSurface: NSObject, WKNavigationDelegate {
         webView.evaluateJavaScript("window.wallpaper.pulse()", completionHandler: nil)
     }
 
+    func captureFrame() async throws -> NSImage {
+        await updateTask?.value
+        let request = sceneSettings
+        let scale = backingScale
+        let size = contentView.bounds.size
+        guard presentation, lastRequest == request, lastBackingScale == scale,
+              size.width > 0, size.height > 0 else {
+            throw CaptureError.frameUnavailable
+        }
+        if holdsStill, stillSize == size, let image = stillView?.image { return image }
+        guard let view = webView else { throw CaptureError.frameUnavailable }
+
+        // Wait for the rendered scene to reach WebKit's compositor.
+        try await Task.sleep(for: .milliseconds(300))
+        let image = try await view.takeSnapshot(configuration: snapshotConfiguration(for: size))
+        guard presentation, self.webView === view, sceneSettings == request,
+              lastRequest == request, backingScale == scale, contentView.bounds.size == size else {
+            throw CaptureError.frameUnavailable
+        }
+        return image
+    }
+
+    enum CaptureError: LocalizedError {
+        case frameUnavailable
+
+        var errorDescription: String? {
+            "Wait for the wallpaper to finish drawing, then try again."
+        }
+    }
+
     func dispose() {
         updateTask?.cancel()
         releaseRenderer()
@@ -137,6 +167,7 @@ final class WallpaperSurface: NSObject, WKNavigationDelegate {
         request.allDisplays = nil
         request.displayMode = nil
         request.selectedDisplayIDs = nil
+        request.animateLockScreen = nil
         return request
     }
 
@@ -191,14 +222,9 @@ final class WallpaperSurface: NSObject, WKNavigationDelegate {
             // Give WebKit time to present a newly loaded scene before capturing it.
             do { try await Task.sleep(for: .milliseconds(300)) }
             catch { return }
-            let snapshot = WKSnapshotConfiguration()
-            // Snapshot width is in points. Bound the backing bitmap on Retina displays.
             let bounds = view.bounds.size
             guard bounds.width > 0, bounds.height > 0 else { return }
-            let maxPixels = settings.targetResolution == .economy ? 250_000.0 : 1_200_000.0
-            let pixelWidth = (maxPixels * bounds.width / bounds.height).squareRoot()
-            snapshot.snapshotWidth = NSNumber(value: min(bounds.width, pixelWidth / backingScale))
-            guard let image = try? await view.takeSnapshot(configuration: snapshot),
+            guard let image = try? await view.takeSnapshot(configuration: snapshotConfiguration(for: bounds)),
                   !Task.isCancelled, self.webView === view, holdsStill, presentation else { return }
             let imageView = NSImageView(frame: contentView.bounds)
             imageView.image = image
@@ -217,6 +243,15 @@ final class WallpaperSurface: NSObject, WKNavigationDelegate {
             stillView = nil
             stillSize = nil
         }
+    }
+
+    private func snapshotConfiguration(for size: NSSize) -> WKSnapshotConfiguration {
+        let snapshot = WKSnapshotConfiguration()
+        // The width is in points, so limit the backing bitmap on Retina displays.
+        let maxPixels = settings.targetResolution == .economy ? 250_000.0 : 1_200_000.0
+        let pixelWidth = (maxPixels * size.width / size.height).squareRoot()
+        snapshot.snapshotWidth = NSNumber(value: min(size.width, pixelWidth / backingScale))
+        return snapshot
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
