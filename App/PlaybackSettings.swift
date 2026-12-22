@@ -24,14 +24,9 @@ struct PlaybackSettings: View {
                         set: { controller.settings.animateLockScreen = $0 }
                     ))
                     if controller.settings.animateLockScreen == true {
-                        if let status = controller.animatedLockScreen.status {
-                            Text(status)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        }
                         if controller.animatedLockScreen.hasVideo {
                             Button("Open macOS Wallpaper Settings", action: controller.animatedLockScreen.openSystemSettings)
-                            Text("Choose “Follow ASCII Wallpaper Engine” and turn on “Show on all Spaces” once. The animation follows your preset without pointer effects.")
+                            Text("Choose “\(AnimatedLockScreen.choiceName)” and turn on “Show on all Spaces” once. The animation follows your preset without pointer effects.")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                         }

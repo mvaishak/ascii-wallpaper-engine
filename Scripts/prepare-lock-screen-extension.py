@@ -19,7 +19,7 @@ for path in sources.glob("*.swift"):
 replace(
     sources / "SettingsProvider.swift",
     r"Phosphene \u{2014} Video Wallpapers",
-    "ASCII Wallpaper Engine",
+    "Mono",
 )
 replace(
     sources / "PhospheneExtension.swift",
@@ -40,7 +40,15 @@ replace(
     sources / "WallpaperXPCHandler.swift",
     "    func update(withId _: Any?, request: Any?, reply: @escaping @Sendable ((any Error)?) -> Void) {",
     "    func update(withId _: Any?, request: Any?, reply: @escaping @Sendable ((any Error)?) -> Void) {\n"
-    "        SceneUpdates.refresh()\n        Task { @MainActor in SceneUpdates.watch() }",
+    "        SceneUpdates.rememberSnapshotAgent(self)\n        SceneUpdates.refresh()\n"
+    "        Task { @MainActor in SceneUpdates.watch() }",
+)
+
+replace(
+    sources / "WallpaperXPCHandler.swift",
+    "    func acquire(withId id: Any?, request: Any?, reply: @escaping @Sendable (Any?, (any Error)?) -> Void) {",
+    "    func acquire(withId id: Any?, request: Any?, reply: @escaping @Sendable (Any?, (any Error)?) -> Void) {\n"
+    "        SceneUpdates.rememberSnapshotAgent(self)",
 )
 
 # Keep Apple's code-signature check and reject callers if the identity check

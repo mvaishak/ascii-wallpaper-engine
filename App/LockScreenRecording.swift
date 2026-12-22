@@ -7,7 +7,7 @@ final class LockScreenRecording: NSObject, WKNavigationDelegate {
     static let seconds = 12
 
     struct Request: Encodable {
-        let formatVersion = 2
+        let formatVersion = 3
         let scene: WallpaperSettings
         let size: CGSize
         let backingScale: CGFloat
@@ -68,7 +68,8 @@ final class LockScreenRecording: NSObject, WKNavigationDelegate {
         window.setFrame(frame, display: false)
     }
 
-    func record(page: URL, request: Data, fps: Int) async throws -> Movie {
+    func record(page: URL, request: Data, fps: Int, onPreview: (Movie) throws -> Void,
+                onProgress: (Double) -> Void) async throws -> Movie {
         defer { cancel() }
         let settings = try JSONSerialization.jsonObject(with: request)
         // Recording at a lower real-time rate gives WebKit time to capture every
@@ -92,62 +93,86 @@ final class LockScreenRecording: NSObject, WKNavigationDelegate {
             const canvas = document.querySelector("#wallpaper canvas");
             if (!canvas) throw new Error("The wallpaper canvas is unavailable.");
             const { width, height } = canvas;
-            const stream = canvas.captureStream(0);
-            const [track] = stream.getVideoTracks();
-            const recorder = new MediaRecorder(stream, {
-                mimeType: "video/mp4",
-                videoBitsPerSecond: Math.round(
+            window.startWallpaperRecording = () => {
+                const stream = canvas.captureStream(0);
+                const [track] = stream.getVideoTracks();
+                const recorder = new MediaRecorder(stream, {
+                    mimeType: "video/mp4",
+                    videoBitsPerSecond: Math.round(
                         Math.min(14_000_000, Math.max(750_000, width * height * captureFPS * 0.12))
-                )
-            });
-            const chunks = [];
-            let failure;
-            const stopped = new Promise(resolve => {
-                recorder.onstop = resolve;
-                recorder.onerror = event => { failure = event.error; resolve(); };
-            });
-            recorder.ondataavailable = event => chunks.push(event.data);
-            window.wallpaperRecording = {
-                tick(elapsed) {
-                    window.wallpaperRecordingClock.tick(elapsed);
-                    track.requestFrame();
-                },
-                async finish() {
-                    try {
-                        if (recorder.state !== "inactive") recorder.stop();
-                        await stopped;
-                        if (failure) throw failure;
-                        const reader = new FileReader();
-                        const encoded = new Promise((resolve, reject) => {
-                            reader.onload = () => resolve(reader.result.split(",")[1]);
-                            reader.onerror = () => reject(reader.error);
-                        });
-                        reader.readAsDataURL(new Blob(chunks, { type: recorder.mimeType }));
-                        return { data: await encoded, motionless: result.motionless };
-                    } finally {
-                        track.stop();
+                    )
+                });
+                const chunks = [];
+                let failure;
+                const stopped = new Promise(resolve => {
+                    recorder.onstop = resolve;
+                    recorder.onerror = event => { failure = event.error; resolve(); };
+                });
+                recorder.ondataavailable = event => chunks.push(event.data);
+                window.wallpaperRecording = {
+                    tick(elapsed) {
+                        window.wallpaperRecordingClock.tick(elapsed);
+                        track.requestFrame();
+                    },
+                    async finish() {
+                        try {
+                            if (recorder.state !== "inactive") recorder.stop();
+                            await stopped;
+                            if (failure) throw failure;
+                            const reader = new FileReader();
+                            const encoded = new Promise((resolve, reject) => {
+                                reader.onload = () => resolve(reader.result.split(",")[1]);
+                                reader.onerror = () => reject(reader.error);
+                            });
+                            reader.readAsDataURL(new Blob(chunks, { type: recorder.mimeType }));
+                            return { data: await encoded, motionless: result.motionless };
+                        } finally {
+                            track.stop();
+                        }
                     }
-                }
+                };
+                recorder.start();
             };
-            recorder.start();
             """,
             arguments: ["settings": settings, "captureFPS": captureFPS],
             contentWorld: .page
         )
 
+        let previewSeconds = 0.6
+        if let preview = try? await capture(seconds: previewSeconds, captureFPS: captureFPS,
+                                            playbackRate: playbackRate, sceneOffset: 0) {
+            try Task.checkCancellation()
+            try onPreview(preview)
+        }
+        try Task.checkCancellation()
+        return try await capture(seconds: Double(Self.seconds), captureFPS: captureFPS,
+                                 playbackRate: playbackRate, sceneOffset: previewSeconds, onProgress: onProgress)
+    }
+
+    private func capture(seconds: Double, captureFPS: Int, playbackRate: Double,
+                         sceneOffset: Double, onProgress: (Double) -> Void = { _ in }) async throws -> Movie {
+        _ = try await webView.evaluateJavaScript("window.startWallpaperRecording()")
         let clock = ContinuousClock()
         let interval = Duration.seconds(1 / Double(captureFPS))
         let start = clock.now
-        let end = start + .seconds(Double(Self.seconds) * playbackRate)
+        let end = start + .seconds(seconds * playbackRate)
         var deadline = start
+        var reportedStep = -1
         while deadline < end {
             try await clock.sleep(until: deadline)
             try Task.checkCancellation()
             let elapsed = start.duration(to: clock.now).components
-            let seconds = (Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18) / playbackRate
-            _ = try await webView.evaluateJavaScript("window.wallpaperRecording.tick(\(seconds))")
+            let renderedSeconds = (Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18) / playbackRate
+            let sceneTime = sceneOffset + renderedSeconds
+            _ = try await webView.evaluateJavaScript("window.wallpaperRecording.tick(\(sceneTime))")
+            let step = min(19, Int(renderedSeconds / seconds * 20))
+            if step != reportedStep {
+                onProgress(Double(step) / 20)
+                reportedStep = step
+            }
             deadline = max(deadline + interval, clock.now)
         }
+        onProgress(1)
         let result = try await webView.callAsyncJavaScript(
             "return await window.wallpaperRecording.finish();",
             arguments: [:],

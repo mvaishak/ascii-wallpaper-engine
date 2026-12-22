@@ -10,7 +10,7 @@ output="$PWD/build"
 mkdir -p "$output"
 stage="$(mktemp -d "$output/.build.XXXXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-name="ASCII Wallpaper Engine.app"
+name="Mono.app"
 app="$stage/$name"
 resources="$app/Contents/Resources"
 mkdir -p "$resources/Web" "$app/Contents/MacOS"

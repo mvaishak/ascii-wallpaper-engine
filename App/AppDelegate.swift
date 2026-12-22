@@ -13,15 +13,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.controller = controller
             if let button = status.button {
                 button.image = WallpaperMark.menuImage()
-                button.toolTip = "Open ASCII Wallpaper Engine"
-                button.setAccessibilityLabel("Open ASCII Wallpaper Engine")
+                button.toolTip = "Open Mono"
+                button.setAccessibilityLabel("Open Mono")
                 button.target = self
                 button.action = #selector(openWindow)
             }
             controller.reconcile()
         } catch {
             let alert = NSAlert(error: error)
-            alert.messageText = "ASCII Wallpaper Engine couldn’t open"
+            alert.messageText = "Mono couldn’t open"
             alert.runModal()
             NSApp.terminate(nil)
         }
@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let controller else { return }
         if appWindow == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(controller: controller)))
-            window.title = "ASCII Wallpaper Engine"
+            window.title = "Mono"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             window.collectionBehavior = [.moveToActiveSpace]
             window.isReleasedWhenClosed = false

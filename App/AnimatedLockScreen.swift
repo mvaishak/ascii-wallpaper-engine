@@ -6,7 +6,7 @@ import Observation
 @Observable
 final class AnimatedLockScreen {
     static let extensionID = "local.asciify.wallpaper.extension"
-    static let choiceName = "Follow ASCII Wallpaper Engine"
+    static let choiceName = "Follow Mono"
 
     static var isAvailable: Bool {
         guard #available(macOS 26, *) else { return false }
@@ -15,7 +15,14 @@ final class AnimatedLockScreen {
                 .appending(path: "Contents/Extensions/ASCIILockScreen.appex").path)
     }
 
-    private(set) var status: String?
+    enum Status {
+        case preparing
+        case rendering(progress: Double, hasPreview: Bool)
+        case ready
+        case failed(String)
+    }
+
+    private(set) var status: Status?
     private(set) var hasVideo = false
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var recording: LockScreenRecording?
@@ -64,29 +71,54 @@ final class AnimatedLockScreen {
         stop()
         requestedScene = data
         let filename = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() + ".mp4"
-        if (try? currentMetadata()?.filename) == filename {
+        if var clip = try? currentMetadata(), clip.filename == filename {
+            if clip.name != Self.choiceName {
+                clip.name = Self.choiceName
+                do {
+                    try JSONEncoder().encode(clip).write(to: metadata, options: .atomic)
+                    try refreshExtension()
+                } catch {
+                    status = .failed(error.localizedDescription)
+                    requestedScene = nil
+                    return
+                }
+            }
             hasVideo = true
-            status = "Lock Screen animation ready."
+            status = .ready
+            return
+        }
+        if (try? activateCachedClip(filename)) == true {
+            hasVideo = true
+            status = .ready
             return
         }
 
-        status = "Preparing Lock Screen animation…"
+        status = .preparing
         task = Task { [weak self] in
             guard let self else { return }
             do {
-                try await Task.sleep(for: .milliseconds(500))
+                try await Task.sleep(for: .milliseconds(200))
                 let recorder = LockScreenRecording(screen: screen)
                 recording = recorder
-                let video = try await recorder.record(page: page, request: data, fps: scene.fps)
+                var hasPreview = false
+                let video = try await recorder.record(page: page, request: data, fps: scene.fps) { preview in
+                    let previewName = String(filename.dropLast(".mp4".count)) + "-preview.mp4"
+                    try publish(preview, as: previewName)
+                    hasPreview = true
+                    hasVideo = true
+                    status = .rendering(progress: 0, hasPreview: true)
+                } onProgress: { progress in
+                    status = .rendering(progress: progress, hasPreview: hasPreview)
+                }
                 try Task.checkCancellation()
                 try publish(video, as: filename)
                 recording = nil
                 hasVideo = true
-                status = "Lock Screen animation ready."
+                status = .ready
             } catch {
                 guard !Task.isCancelled else { return }
                 recording = nil
-                status = error.localizedDescription
+                status = .failed(error.localizedDescription)
             }
         }
     }
@@ -113,22 +145,33 @@ final class AnimatedLockScreen {
 
     private struct Clip: Codable {
         let id: String
-        let name: String
+        var name: String
         let filename: String
         let duration: Double
         let fps: Double
         let resolution: CGSize
-        let dateAdded: Date
+        var dateAdded: Date
+
+        var isPreview: Bool { filename.hasSuffix("-preview.mp4") }
     }
 
     private func currentMetadata() throws -> Clip? {
         guard FileManager.default.fileExists(atPath: metadata.path) else { return nil }
-        return try JSONDecoder().decode(Clip.self, from: Data(contentsOf: metadata))
+        let clip = try JSONDecoder().decode(Clip.self, from: Data(contentsOf: metadata))
+        guard clip.id == Self.choiceID, clip.filename.hasSuffix(".mp4"),
+              clip.filename == (clip.filename as NSString).lastPathComponent else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return clip
     }
 
     private func publish(_ video: LockScreenRecording.Movie, as filename: String) throws {
         let files = FileManager.default
         let previous = try currentMetadata()
+        preserveCachedClip(previous)
+        let clip = Clip(id: Self.choiceID, name: Self.choiceName, filename: filename,
+                        duration: video.duration, fps: video.frameRate, resolution: video.resolution,
+                        dateAdded: Date())
         if previous == nil {
             // Publish the initial library entry as one directory so a scan cannot see
             // an incomplete choice and delete it while the app is deploying it.
@@ -136,12 +179,36 @@ final class AnimatedLockScreen {
             let staging = videos.appending(path: ".\(UUID().uuidString)", directoryHint: .isDirectory)
             try files.createDirectory(at: staging, withIntermediateDirectories: false)
             defer { try? files.removeItem(at: staging) }
-            try writeClip(video, filename: filename, in: staging)
+            try writeClip(video, clip: clip, in: staging)
             try files.moveItem(at: staging, to: entry)
         } else {
-            try writeClip(video, filename: filename, in: entry)
+            try writeClip(video, clip: clip, in: entry)
         }
+        try refreshExtension()
+        pruneClips(keeping: clip.filename, previous: previous?.filename)
+    }
 
+    private func activateCachedClip(_ filename: String) throws -> Bool {
+        let sidecar = cachedMetadata(for: filename, in: entry)
+        guard let data = try? Data(contentsOf: sidecar),
+              var clip = try? JSONDecoder().decode(Clip.self, from: data),
+              clip.filename == filename, clip.id == Self.choiceID, !clip.isPreview,
+              FileManager.default.fileExists(atPath: entry.appending(path: filename).path)
+        else { return false }
+        let previous = try currentMetadata()
+        preserveCachedClip(previous)
+        clip.name = Self.choiceName
+        clip.dateAdded = Date()
+        let updated = try JSONEncoder().encode(clip)
+        try updated.write(to: metadata, options: .atomic)
+        try? updated.write(to: sidecar, options: .atomic)
+        try refreshExtension()
+        pruneClips(keeping: filename, previous: previous?.filename)
+        return true
+    }
+
+    private func refreshExtension() throws {
+        let files = FileManager.default
         let thumbnail = entry.appending(path: "thumbnail.jpg")
         if files.fileExists(atPath: thumbnail.path) { try? files.removeItem(at: thumbnail) }
 
@@ -154,21 +221,45 @@ final class AnimatedLockScreen {
                 CFNotificationName("\(Self.extensionID.dropLast(".extension".count)).\(notification)" as CFString),
                 nil, nil, true)
         }
+    }
 
-        let oldFilename = previous?.filename
-        for url in try files.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil)
-        where url.pathExtension == "mp4" && url.lastPathComponent != filename && url.lastPathComponent != oldFilename {
+    private func pruneClips(keeping current: String, previous: String?) {
+        let files = FileManager.default
+        guard let urls = try? files.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil) else { return }
+        let movies = urls.filter { $0.pathExtension == "mp4" }
+        let completed = movies.compactMap { url -> Clip? in
+            let sidecar = cachedMetadata(for: url.lastPathComponent, in: entry)
+            guard let data = try? Data(contentsOf: sidecar),
+                  let clip = try? JSONDecoder().decode(Clip.self, from: data), clip.filename == url.lastPathComponent
+            else { return nil }
+            return clip
+        }
+        let recent = Set(completed.sorted { $0.dateAdded > $1.dateAdded }.prefix(3).map(\.filename))
+        for url in movies where url.lastPathComponent != current && url.lastPathComponent != previous
+            && !recent.contains(url.lastPathComponent) {
             try? files.removeItem(at: url)
+            try? files.removeItem(at: cachedMetadata(for: url.lastPathComponent, in: entry))
         }
     }
 
-    private func writeClip(_ video: LockScreenRecording.Movie, filename: String, in directory: URL) throws {
-        try video.data.write(to: directory.appending(path: filename), options: .atomic)
-        let item = Clip(id: Self.choiceID, name: Self.choiceName, filename: filename,
-                        duration: video.duration, fps: video.frameRate,
-                        resolution: video.resolution,
-                        dateAdded: Date())
-        let data = try JSONEncoder().encode(item)
+    private func cachedMetadata(for filename: String, in directory: URL) -> URL {
+        directory.appending(path: filename + ".json", directoryHint: .notDirectory)
+    }
+
+    private func preserveCachedClip(_ clip: Clip?) {
+        guard let clip, !clip.isPreview, let data = try? JSONEncoder().encode(clip) else { return }
+        let sidecar = cachedMetadata(for: clip.filename, in: entry)
+        if !FileManager.default.fileExists(atPath: sidecar.path) {
+            try? data.write(to: sidecar, options: .atomic)
+        }
+    }
+
+    private func writeClip(_ video: LockScreenRecording.Movie, clip: Clip, in directory: URL) throws {
+        try video.data.write(to: directory.appending(path: clip.filename), options: .atomic)
+        let data = try JSONEncoder().encode(clip)
         try data.write(to: directory.appending(path: "metadata.json"), options: .atomic)
+        if !clip.isPreview {
+            try? data.write(to: cachedMetadata(for: clip.filename, in: directory), options: .atomic)
+        }
     }
 }

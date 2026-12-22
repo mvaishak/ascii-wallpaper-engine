@@ -1,22 +1,28 @@
 <p align="center">
-  <img src="App/Assets/AppIcon.png" width="112" height="112" alt="ASCII Wallpaper Engine app icon">
+  <img src="App/Assets/AppIcon.png" width="112" height="112" alt="Mono app icon">
 </p>
 
-<h1 align="center">ASCII Wallpaper Engine</h1>
+<h1 align="center">Mono</h1>
 
-<p align="center"><strong>Live ASCII art behind your desktop icons.</strong></p>
+<p align="center"><strong>Live ASCII wallpapers for macOS.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/mvaishak/ascii-wallpaper-engine/releases"><img src="https://img.shields.io/github/downloads/mvaishak/ascii-wallpaper-engine/total?label=release%20downloads" alt="GitHub all releases"></a>
+  <a href="https://github.com/mvaishak/mono/releases"><img src="https://img.shields.io/github/downloads/mvaishak/mono/total?label=release%20downloads" alt="GitHub all releases"></a>
 </p>
 
-Put drifting contours, rippling type, or ribbons of light on your Mac desktop. ASCII Wallpaper Engine is a menu bar app that brings 25 procedural scenes from the Asciify gallery to macOS. Click **#** in the menu bar to open the app. Switch scenes, send a pulse through a supported preset, or build a look from your own palette and glyphs.
+Put drifting contours, rippling type, or ribbons of light on your Mac desktop. Mono is a menu bar app that brings 25 procedural scenes from the Asciify gallery to macOS. Click **#** in the menu bar to open the app. Switch scenes, send a pulse through a supported preset, or build a look from your own palette and glyphs.
 
 The artwork renders locally in WebKit and works offline after building. Clicks pass through to your desktop. When you turn the live wallpaper off or quit, macOS shows its current system wallpaper.
 
-![Thermal Ribbons, with green and violet strands crossing a dark background](docs/thermal-ribbons.jpg)
+![A macOS desktop with the Dock visible, cycling through live Thermal Ribbons, Shader Topo, and Thermal Prism wallpapers](docs/desktop-shuffle.gif)
 
-*Thermal Ribbons by Asciify, rendered with the Gradient finish and Thermal Violet palette.*
+*Thermal Ribbons, Shader Topo, and Thermal Prism by Asciify, rendered live for this desktop demo.*
+
+## Download Mono
+
+[Download Mono for macOS](https://github.com/mvaishak/mono/releases/latest/download/Mono-macOS.dmg) for Apple silicon and Intel Macs running macOS 14 or later. Open the DMG, drag **Mono** into **Applications**, then click **#** in the menu bar to pick a wallpaper.
+
+The GitHub build is ad hoc signed and has no Apple notarization. macOS may flag it on first launch. Animated Lock Screen support is experimental and requires macOS 26 or 27.
 
 ## Build and run
 
@@ -25,7 +31,7 @@ You’ll need **macOS 14 or later**, **Xcode 16 or later** or its Command Line T
 ```sh
 npm ci
 npm run build
-open "build/ASCII Wallpaper Engine.app"
+open "build/Mono.app"
 ```
 
 The build produces an ad hoc-signed app for your Mac’s architecture. You can move it to Applications. Click **#** in the menu bar to open the app. Pick a preset in **Appearance** or pause playback in **Playback**.
@@ -47,11 +53,13 @@ For desktops in other Spaces, use **Show on all Spaces** in macOS Wallpaper sett
 
 ## Experimental animated Lock Screen
 
-On macOS 26 and 27, build with `ASCIIFY_EXPERIMENTAL_LOCK_SCREEN=1 npm run build` to include the app’s wallpaper extension. This build needs Xcode with the macOS 26 SDK or newer, Python 3, and internet access the first time it fetches the pinned extension source.
+The current Mono DMG includes the wallpaper extension for macOS 26 and 27. To include it in a source build, run `ASCIIFY_EXPERIMENTAL_LOCK_SCREEN=1 npm run build`. This build needs Xcode with the macOS 26 SDK or newer, Python 3, and internet access the first time it fetches the pinned extension source.
 
-Turn on **Playback → Lock Screen → Follow preset with animation**. When the first clip is ready, choose **Follow ASCII Wallpaper Engine** in macOS Wallpaper settings and turn on **Show on all Spaces** to use it on every display. This system choice is a one-time setup.
+Turn on **Playback → Lock Screen → Follow preset with animation**. When the first clip is ready, choose **Follow Mono** in macOS Wallpaper settings and turn on **Show on all Spaces** to use it on every display. This system choice is a one-time setup.
 
-Changes to the preset, appearance, frame limit, or render resolution generate a new 12-second loop with pointer input disabled. The loop uses the same performance settings as desktop playback, including Economy in Low Power Mode. A single loop sized for the largest render target plays on all displays. The Lock Screen keeps the previous loop while the new one renders. Turning off Follow stops updates. To switch back to a still, choose **Set Still Wallpaper**. The extension uses private macOS wallpaper APIs, so OS updates can affect availability. [Phosphene wallpaper extension](https://github.com/muqiralabs/phosphene-livewallpaper)
+Changes to the preset, appearance, frame limit, or render resolution generate a short Lock Screen preview first, followed by a 12-second loop. Both use the same performance settings as desktop playback, including Economy in Low Power Mode, with pointer input disabled. A single loop sized for the largest render target plays on all displays. Turning off Follow stops updates. To switch back to a still, choose **Set Still Wallpaper**. The extension uses private macOS wallpaper APIs, so OS updates can affect availability. [Phosphene wallpaper extension](https://github.com/muqiralabs/phosphene-livewallpaper)
+
+The status at the bottom of the app shows when the preview and full loop are ready. Up to three recent finished loops are kept locally, so returning to the same preset and playback settings can reuse its loop immediately.
 
 ## Develop and package
 
@@ -66,11 +74,11 @@ For distribution, build with `ASCIIFY_SIGN_IDENTITY` set to your Developer ID Ap
 
 ```sh
 ditto -c -k --sequesterRsrc --keepParent \
-  "build/ASCII Wallpaper Engine.app" "build/ASCII-Wallpaper-Engine-macOS.zip"
+  "build/Mono.app" "build/Mono-macOS.zip"
 ```
 
 ## Credits
 
-**ayangabryl and the Asciify project** created the engine, the background gallery, and the procedural presets this app renders. ASCII Wallpaper Engine is an independent macOS integration. The native desktop host, display controls, and playback settings live in this repository. [Asciify background gallery](https://asciify.org/backgrounds) · [Asciify engine source](https://github.com/ayangabryl/asciify-engine)
+**ayangabryl and the Asciify project** created the engine, the background gallery, and the procedural presets this app renders. Mono is an independent macOS integration. The native desktop host, display controls, and playback settings live in this repository. [Asciify background gallery](https://asciify.org/backgrounds) · [Asciify engine source](https://github.com/ayangabryl/asciify-engine)
 
 The app pins `asciify-engine` 5.1.36 and applies a local build-time shader optimization for the thermal presets. The engine retains its upstream MIT license. [Engine license](LICENSES/asciify-engine.txt) · [Third-party notices](THIRD_PARTY.md)

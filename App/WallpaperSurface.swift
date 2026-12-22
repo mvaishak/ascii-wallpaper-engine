@@ -29,7 +29,7 @@ final class WallpaperSurface: NSObject, WKNavigationDelegate {
                           backing: .buffered, defer: false, screen: nil)
         super.init()
 
-        window.title = "Asciify Desktop"
+        window.title = "Mono Desktop"
         window.isReleasedWhenClosed = false
         window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) - 1)
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]

@@ -25,17 +25,19 @@ mkdir -p "$extension/Contents/MacOS" "$extension/Contents/Resources"
 cp "$source/LICENSE" "$extension/Contents/Resources/Phosphene-LICENSE.txt"
 info="$extension/Contents/Info.plist"
 cp "$sources/Info.plist" "$info"
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+build_number=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")
 /usr/libexec/PlistBuddy \
     -c 'Add :CFBundleIdentifier string local.asciify.wallpaper.extension' \
     -c 'Add :CFBundleExecutable string ASCIILockScreen' \
-    -c 'Add :CFBundleName string ASCII Wallpaper Engine' \
-    -c 'Add :CFBundleDisplayName string ASCII Wallpaper Engine' \
+    -c 'Add :CFBundleName string Mono' \
+    -c 'Add :CFBundleDisplayName string Mono' \
     -c 'Add :CFBundlePackageType string XPC!' \
     -c 'Add :CFBundleInfoDictionaryVersion string 6.0' \
     -c 'Add :CFBundleSupportedPlatforms array' \
     -c 'Add :CFBundleSupportedPlatforms:0 string MacOSX' \
-    -c 'Add :CFBundleShortVersionString string 0.1.0' \
-    -c 'Add :CFBundleVersion string 1' \
+    -c "Add :CFBundleShortVersionString string $version" \
+    -c "Add :CFBundleVersion string $build_number" \
     -c 'Add :LSMinimumSystemVersion string 26.0' "$info"
 
 compile_extension() {

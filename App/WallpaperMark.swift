@@ -35,7 +35,7 @@ enum WallpaperMark {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "ASCII Wallpaper Engine"
+        image.accessibilityDescription = "Mono"
         return image
     }
 }
